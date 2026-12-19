@@ -1,0 +1,16 @@
+.*
+!.gitignore
+node_modules/
+Preview.html
+*.csv
+*.tsv
+*.xlsx
+*.pdf
+*.log
+*.png
+*.jpg
+*.json
+!src/appsscript.json
+backup*/
+private*/
+MASTER_SPEC.md
