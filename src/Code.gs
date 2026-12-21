@@ -45,6 +45,7 @@ function setupDiary(){
  const b=SpreadsheetApp.getActiveSpreadsheet(),p=prop_()
  const email=Session.getActiveUser().getEmail()
  check_(b&&email&&email===Session.getEffectiveUser().getEmail()&&b.getOwner()?.getEmail()===email,'본인 소유 시트의 편집기에서 실행하세요.')
+ check_(b.getId()!=='1LytCjRnlvEreZScckzx5nHudDSzXREqt_-XiHeWMZj0','공유 원본입니다. 파일 → 사본 만들기를 선택하세요.')
  check_(!p.getProperty('BOOK')||p.getProperty('BOOK')===b.getId(),'새 개인 시트에서 시작하세요.')
  if(!p.getProperty('OWNER'))p.setProperty('OWNER',email)
  setup_()
@@ -184,4 +185,23 @@ function connectCalendar_(){
   }
  })
  installClock_()
+}
+
+function onOpen(){
+ SpreadsheetApp.getUi().createMenu('건강 일지')
+  .addItem('일지 열기','openMyDiary')
+  .addItem('내 캘린더 연결','linkMyCalendar').addToUi()
+}
+function openMyDiary(){
+ setupDiary()
+ SpreadsheetApp.getUi().showModalDialog(HtmlService.createHtmlOutputFromFile('Index').setWidth(960).setHeight(720),'My Health Diary')
+}
+function linkMyCalendar(){
+ setupDiary()
+ const ui=SpreadsheetApp.getUi(),url=ScriptApp.getService().getUrl()
+ check_(url&&url.endsWith('/exec'),'먼저 이 사본을 나만 액세스할 수 있는 웹 앱으로 배포하세요.')
+ if(ui.alert('내 캘린더 연결','본인 전용 배포 주소와 일치하는지 확인하세요. 개인 기록 캘린더에 일정과 5분 전 알림을 설정합니다.\n'+url,ui.ButtonSet.OK_CANCEL)!==ui.Button.OK)return
+ prop_().setProperty('WEB_APP_URL',url)
+ enableCalendar()
+ ui.alert('개인 기록 캘린더를 연결했습니다. 휴대폰에서 동기화와 알림을 확인하세요.')
 }
