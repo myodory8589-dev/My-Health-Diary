@@ -19,7 +19,7 @@ nav{display:flex;gap:7px;margin-bottom:14px}nav button{flex:1;padding:8px 0}sect
 <article id="day"></article></section>
 <article id="stats" hidden><div class="controls"><div class="row"><button onclick="period(7)">최근 7일</button><button onclick="period(0)">선택한 달</button><button onclick="window.print()">인쇄</button></div>
 <div class="split"><label>시작일<input type="date" id="from" onchange="report()"></label><label>종료일<input type="date" id="to" onchange="report()"></label></div></div><div id="report"></div></article>
-<article id="settings" hidden><h2>개인 설정</h2><p>시간대는 Asia/Seoul로 고정됩니다.</p><p id="sync"></p><button id="retry" onclick="retry()">지금 동기화</button>
+<article id="settings" hidden><h2>개인 설정</h2><p>시간대는 Asia/Seoul로 고정됩니다.</p><h3>매일 알림 받을 시간</h3><form id="alarms"><div class="row"><label>아침<input id="am" type="time" required></label><label>저녁<input id="pm" type="time" required></label></div><p>한국 시간 기준입니다. 캘린더 일정은 알림 5분 뒤에 시작합니다.</p><button id="saveTimes" class="dark">알림 시간 저장</button></form><p id="sync"></p><button id="retry" onclick="retry()">지금 동기화</button>
 <h3>접근과 백업</h3><p>웹앱은 나만 접근하도록 유지하세요. 개인 시트의 파일 → 사본 만들기로 비공개 폴더에 백업하세요. 전용 캘린더 연결과 해제 절차는 설치 안내를 참고하세요.</p><p>진단이나 복용 변경을 위한 도구가 아닙니다.</p></article>
 <dialog id="modal"><form id="form"><div class="row"><h2 id="title"></h2><button type="button" onclick="if(!busy) $('modal').close()">닫기</button></div><div id="inputs"></div><p id="error" role="alert"></p><button id="submit" class="dark" style="width:100%">저장</button></form></dialog>
 </main><script>
@@ -101,7 +101,9 @@ function conditional(){
 }
 function show(s,msg){
  S=s;pick(D||s.today);page(active)
- $('sync').textContent=s.enabled?'07:00 · 22:30 확인 알림 / 대기 '+s.pending+'일':'캘린더 연결 안 됨'
+ const times=s.alarmTimes||['07:00','22:30']
+ $('am').value=times[0];$('pm').value=times[1]
+ $('sync').textContent=s.enabled?times.join(' · ')+' 확인 알림 / 대기 '+s.pending+'일':'캘린더 연결 안 됨'
  $('retry').disabled=!s.enabled
  $('msg').textContent=msg
 }
@@ -117,10 +119,24 @@ $('form').onsubmit=async e=>{
  finally{busy=$('submit').disabled=false}
 }
 $('modal').oncancel=e=>{if(busy)e.preventDefault()}
+$('alarms').onsubmit=async e=>{
+ e.preventDefault();if(busy)return
+ const am=$('am').value,pm=$('pm').value
+ if(am>=pm){$('msg').textContent='아침을 저녁보다 이른 시각으로 설정하세요.';return}
+ busy=$('saveTimes').disabled=$('retry').disabled=true
+ $('msg').textContent='알림 시간 저장 중…'
+ try{
+  const s=await rpc('saveAlarmTimes',am,pm)
+  show(s,!s.enabled?'저장했습니다. 알림을 받으려면 캘린더를 연결하세요.':s.pending?'저장했습니다. 동기화 대기 중입니다.':'알림 시간을 저장하고 동기화했습니다.')
+ }catch(err){$('msg').textContent='저장 및 동기화 상태를 확인하려면 새로고침하세요. '+err.message}
+ finally{busy=$('saveTimes').disabled=false;$('retry').disabled=!S.enabled}
+}
 async function retry(){
+ if(busy)return
+ busy=$('saveTimes').disabled=true
  $('retry').disabled=true
  try{show(await rpc('refreshCalendar'),'동기화 대기 건수를 확인하세요.')}catch(e){$('msg').textContent='연결 오류 · 기존 기록은 유지됩니다.'}
- finally{$('retry').disabled=false}
+ finally{busy=$('saveTimes').disabled=$('retry').disabled=false}
 }
 function period(n){
  $('from').value=n?shift(S.today,1-n):D.slice(0,8)+'01'
