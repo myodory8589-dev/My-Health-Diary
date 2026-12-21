@@ -2,7 +2,7 @@ const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/st
 const src=f=>fs.readFileSync(__dirname+'/../src/'+f,'utf8')
 const code=src('Code.gs'),html=src('Index.html')
 new vm.Script(html.split('<script>')[1].split('</script>')[0])
-const sheets={},props={OWNER:'test'},user={getEmail:()=>props.OWNER}
+const sheets={},props={},user={getEmail:()=>'test'}
 let fail=false
 const book={
  getId:()=>1,getOwner:()=>user,getSheetByName:n=>sheets[n],
@@ -28,11 +28,17 @@ const ctx=vm.createContext({
  Session:{getActiveUser:()=>user,getEffectiveUser:()=>user},
  LockService:{getScriptLock:()=>({waitLock(){},releaseLock(){}})},
  SpreadsheetApp:{openById:()=>book,getActiveSpreadsheet:()=>book,flush(){}},
- Utilities:{formatDate:d=>d.toISOString().slice(0,10)},ScriptApp:{getService:()=>({getUrl:()=> 'demo'})},
+ Utilities:{formatDate:d=>d.toISOString().slice(0,10)},ScriptApp:{getService:()=>({getUrl:()=> 'demo/dev'})},
  CalendarApp:{getCalendarById:()=>cal,Visibility:{PRIVATE:1}}
 })
 vm.runInContext(code,ctx)
-ctx.setup_();ctx.setup_()
+ctx.Session.getActiveUser=()=>({getEmail:()=> 'different'})
+assert.throws(()=>ctx.setupDiary())
+assert.equal(props.OWNER,undefined)
+ctx.Session.getActiveUser=()=>user
+ctx.setupDiary();ctx.setupDiary()
+assert.equal(props.OWNER,'test')
+assert.equal(props.BOOK,book.getId())
 assert.equal(Object.keys(sheets).length,6)
 ctx.Session.getActiveUser=()=>({getEmail:()=>''})
 assert.throws(()=>ctx.loadDiary())
@@ -45,6 +51,8 @@ assert.throws(()=>save('아침',{...m,메모:'=1'}))
 fail=true;assert.throws(()=>save('아침',m));fail=false
 assert.equal(ctx.loadDiary().data.아침.length,0)
 props.CAL='test'
+assert.throws(()=>ctx.retry_())
+props.WEB_APP_URL='demo/exec'
 const first=save('아침',m).data.아침[0]
 assert.equal(first.수면분,'460')
 assert.throws(()=>save('아침',m))
@@ -69,6 +77,7 @@ broken=false
 assert.equal(ctx.retry_().pending,0)
 ctx.retry_()
 assert.equal(events.length,6)
+assert.ok(events.every(e=>e.getDescription()==='demo/exec'))
 assert.equal(events.filter(e=>e.getTitle().endsWith('완료')).length,2)
 assert.ok(events.every(e=>!e.getTitle().includes('가상')))
 console.log('PASS: syntax, setup, ownership, save/reload, validation, concurrency guards, exercise, medication, calendar retry')
@@ -102,8 +111,12 @@ ctx.Session.getActiveUser=()=>({getEmail:()=> 'different'})
 assert.throws(()=>ctx.connectCalendar_())
 assert.equal(created,0)
 ctx.Session.getActiveUser=()=>user
-ctx.connectCalendar_()
-ctx.connectCalendar_()
+assert.throws(()=>ctx.enableCalendar())
+props.WEB_APP_URL='https://script.google.com/macros/s/EXAMPLE/exec'
+for(const event of events)event.setDescription=url=>{event.getDescription=()=>url}
+ctx.enableCalendar()
+ctx.enableCalendar()
+assert.ok(events.every(e=>e.getDescription()===props.WEB_APP_URL))
 assert.equal(props.CAL,'personal')
 assert.equal(created,1)
 for (const override of [{isOwnedByMe:()=>false},{isMyPrimaryCalendar:()=>true}]) {
