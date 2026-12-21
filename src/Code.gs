@@ -40,6 +40,22 @@ function tab_(b,k,create){
  check_(s&&s.getLastColumn()===h.length&&JSON.stringify(s.getRange(1,1,1,h.length).getDisplayValues()[0])===JSON.stringify(h),'앱 전용 탭 또는 열 이름을 확인하세요.')
  return s
 }
+// Only available in the bound spreadsheet editor. A web app has no active book.
+function setupDiary(){
+ const b=SpreadsheetApp.getActiveSpreadsheet(),p=prop_()
+ const email=Session.getActiveUser().getEmail()
+ check_(b&&email&&email===Session.getEffectiveUser().getEmail()&&b.getOwner()?.getEmail()===email,'본인 소유 시트의 편집기에서 실행하세요.')
+ check_(!p.getProperty('BOOK')||p.getProperty('BOOK')===b.getId(),'새 개인 시트에서 시작하세요.')
+ if(!p.getProperty('OWNER'))p.setProperty('OWNER',email)
+ setup_()
+}
+function enableCalendar(){
+ owner_()
+ const b=SpreadsheetApp.getActiveSpreadsheet(),p=prop_()
+ check_(b&&b.getId()===p.getProperty('BOOK')&&b.getOwner()?.getEmail()===p.getProperty('OWNER'),'먼저 시트 편집기에서 setupDiary를 실행하세요.')
+ check_(/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(p.getProperty('WEB_APP_URL')||''),'본인의 정식 웹 앱 URL을 WEB_APP_URL 속성에 저장하세요.')
+ connectCalendar_()
+}
 function setup_(){
  lock_(()=>{
   const b=SpreadsheetApp.getActiveSpreadsheet(),p=prop_()
@@ -141,8 +157,8 @@ function retry_(){
  return lock_(()=>{
   const p=prop_(),id=p.getProperty('CAL')
   if(!id)return
-  const cal=CalendarApp.getCalendarById(id),url=ScriptApp.getService().getUrl()
-  check_(cal&&cal.isOwnedByMe()&&!cal.isMyPrimaryCalendar()&&cal.getTimeZone()===TZ&&url,'전용 달력 및 배포를 확인하세요.')
+  const cal=CalendarApp.getCalendarById(id),url=p.getProperty('WEB_APP_URL')||ScriptApp.getService().getUrl()
+  check_(cal&&cal.isOwnedByMe()&&!cal.isMyPrimaryCalendar()&&cal.getTimeZone()===TZ&&url&&url.endsWith('/exec'),'전용 달력 및 배포를 확인하세요.')
   const {data}=read_()
   for(let i=0;i<3;i++)p.setProperty('Q_'+Utilities.formatDate(new Date(Date.now()+i*86400000),TZ,'yyyy-MM-dd'),'1')
   for(const key of p.getKeys().filter(x=>x.startsWith('Q_')).slice(0,12)){
