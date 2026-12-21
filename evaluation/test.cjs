@@ -17,10 +17,10 @@ const book={
 const events=[]
 let broken=true
 const cal={isOwnedByMe:()=>true,isMyPrimaryCalendar:()=>false,getTimeZone:()=> 'Asia/Seoul',
- getEvents:start=>events.filter(e=>+e.start===+start),
+ getEvents:(start,end)=>events.filter(e=>+e.start>=+start&&+e.start<+end),
  createEvent(title,start,end,{description}){
   if(broken)throw Error('calendar offline')
-  const e={start,getTitle:()=>title,getDescription:()=>description,setTitle:t=>title=t,setVisibility(){return this},removeAllReminders(){return this},addPopupReminder(){}}
+  const e={start,getStartTime(){return this.start},setTime(t){this.start=t;return this},getTitle:()=>title,getDescription:()=>description,setTitle:t=>title=t,setVisibility(){return this},removeAllReminders(){return this},addPopupReminder(m){assert.equal(m,5)}}
   events.push(e);return e
  }}
 const ctx=vm.createContext({
@@ -87,18 +87,32 @@ if(process.argv[2]){
  ${code}
  function today_(){return new Date(Date.now()+32400000).toISOString().slice(0,10)}
  const data=Object.fromEntries(Object.keys(tables).map(k=>[k,[]]))
+ let alarmTimes=['07:00','22:30']
  return (name,k,a)=>{
+ if(name==='saveAlarmTimes')alarmTimes=[k,a]
  if(name==='saveDiary'){
  const {old,r}=prepare_(data,k,a)
  if(old)Object.assign(old,r);else data[k].push(r)
  }
- return {data,today:today_(),tables,extras,choices,scores,nums,enabled:false,pending:0}
+ return {data,alarmTimes,today:today_(),tables,extras,choices,scores,nums,enabled:false,pending:0}
  }
  })()
  </script><script>`).replace(/return new Promise.*google.script.run.*/, 'return Promise.resolve(demoServer(name,...args))').replace('서울 · 개인 일지','체험판 · 새로고침 시 삭제 · 가상 자료만 입력').replace('저장했습니다.','체험판 메모리에만 저장했습니다.')
  fs.writeFileSync(process.argv[2],demo)
 }
 
+assert.throws(()=>ctx.saveAlarmTimes('24:00','22:30'))
+assert.throws(()=>ctx.saveAlarmTimes('09:30','09:30'))
+for(const e of events)e.setTitle(e.getTitle().replace(/아침 |저녁 /,''))
+assert.equal(ctx.saveAlarmTimes('08:15','23:59').pending,0)
+assert.equal(ctx.loadDiary().alarmTimes.join(','),'08:15,23:59')
+ctx.retry_()
+assert.equal(events.length,6)
+assert.equal(events.filter(e=>e.start.toISOString().slice(11,16)==='23:20').length,3)
+assert.equal(events.filter(e=>e.start.toISOString().slice(11,16)==='15:04').length,3)
+assert.equal(ctx.saveAlarmTimes('07:00','22:30').pending,0)
+assert.equal(events.length,6)
+console.log('PASS: alarm changes, legacy migration, midnight rollover and repeat sync')
 delete props.CAL
 let created=0
 ctx.CalendarApp.createCalendar=(name,options)=>{
