@@ -83,7 +83,7 @@ function read_(){
 }
 function snapshot_(data){
  const p=prop_()
- return {data,today:today_(),tables,extras,choices,scores,nums,enabled:!!p.getProperty('CAL'),pending:p.getKeys().filter(x=>x.startsWith('Q_')).length}
+ return {data,alarmTimes:alarmTimes_(),today:today_(),tables,extras,choices,scores,nums,enabled:!!p.getProperty('CAL'),pending:p.getKeys().filter(x=>x.startsWith('Q_')).length}
 }
 function loadDiary(){return lock_(()=>snapshot_(read_().data))}
 function prepare_(data,k,a){
@@ -142,15 +142,40 @@ function saveDiary(k,a){
   return snapshot_(data)
  })
 }
+function alarmTimes_(){return JSON.parse(prop_().getProperty('ALARM_TIMES')||'["07:00","22:30"]')}
+function saveAlarmTimes(am,pm){
+ lock_(()=>{
+  check_([am,pm].every(t=>typeof t==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(t))&&am<pm,'아침을 저녁보다 이른 시각으로 설정하세요.')
+  const p=prop_(),today=today_()
+  if(p.getProperty('CAL')){
+   const {data}=read_()
+   const dates=new Set(Object.keys(data).filter(k=>k!=='약물').flatMap(k=>data[k].map(r=>r.날짜)))
+   for(const d of dates)if(d>today)p.setProperty('Q_'+d,'1')
+  }
+  prop_().setProperty('ALARM_TIMES',JSON.stringify([am,pm]))
+ })
+ return refreshCalendar()
+}
 function sync_(cal,d,data,url){
  const at=t=>new Date(d+'T'+t+':00+09:00')
  const rows=k=>data[k].filter(x=>x.날짜===d)
  const meds=rows('복약')
  const done=meds.length&&meds.every(x=>x.상태!=='미기록')&&(rows('운동').length||rows('일일').some(x=>x.운동여부!=='미기록'))
- for(const [time,flag] of [['07:00',rows('아침').length],['22:30',done]]){
-  const start=new Date(+at(time)+300000),end=new Date(+start+600000),prefix='MHD '+time+' · ',title=prefix+(flag?'기록 완료':'기록 확인')
-  const ev=cal.getEvents(start,end).find(e=>e.getTitle().startsWith(prefix))
-  if(ev){if(ev.getTitle()!==title)ev.setTitle(title);if(ev.getDescription()!==url)ev.setDescription(url)}
+ const times=alarmTimes_(),base=+at('00:00')+300000
+ const events=cal.getEvents(new Date(base),new Date(base+86400000))
+ for(const [i,flag] of [rows('아침').length,done].entries()){
+  const time=times[i],slot=i?'저녁':'아침',legacy=i?'22:30':'07:00'
+  const start=new Date(+at(time)+300000),end=new Date(+start+600000)
+  const title='MHD '+slot+' '+time+' · '+(flag?'기록 완료':'기록 확인')
+  const ev=events.find(e=>{
+   const t=+e.getStartTime(),name=e.getTitle()
+   return t>=base&&t<base+86400000&&(name.startsWith('MHD '+slot+' ')||name.startsWith('MHD '+legacy+' · '))
+  })
+  if(ev){
+   if(+ev.getStartTime()!==+start)ev.setTime(start,end).removeAllReminders().addPopupReminder(5)
+   if(ev.getTitle()!==title)ev.setTitle(title)
+   if(ev.getDescription()!==url)ev.setDescription(url)
+  }
   else cal.createEvent(title,start,end,{description:url}).setVisibility(CalendarApp.Visibility.PRIVATE).removeAllReminders().addPopupReminder(5)
  }
 }
@@ -161,8 +186,9 @@ function retry_(){
   const cal=CalendarApp.getCalendarById(id),url=p.getProperty('WEB_APP_URL')||ScriptApp.getService().getUrl()
   check_(cal&&cal.isOwnedByMe()&&!cal.isMyPrimaryCalendar()&&cal.getTimeZone()===TZ&&url&&url.endsWith('/exec'),'전용 달력 및 배포를 확인하세요.')
   const {data}=read_()
-  for(let i=0;i<3;i++)p.setProperty('Q_'+Utilities.formatDate(new Date(Date.now()+i*86400000),TZ,'yyyy-MM-dd'),'1')
-  for(const key of p.getKeys().filter(x=>x.startsWith('Q_')).slice(0,12)){
+  const next=[0,1,2].map(i=>'Q_'+Utilities.formatDate(new Date(Date.now()+i*86400000),TZ,'yyyy-MM-dd'))
+  for(const key of next)p.setProperty(key,'1')
+  for(const key of [...new Set([...next,...p.getKeys().filter(x=>x.startsWith('Q_'))])].slice(0,12)){
    try{sync_(cal,date_(key.slice(2)),data,url);p.deleteProperty(key)}catch(e){}
   }
   return snapshot_(data)
